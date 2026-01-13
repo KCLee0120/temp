@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>數學成績追蹤與分析系統</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8f9fa; }
+        .sidebar { min-height: 100vh; background-color: #2c3e50; color: white; }
+        .sidebar .nav-link { color: rgba(255,255,255,0.8); cursor: pointer; }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active { color: white; background-color: #34495e; }
+        
+        .card { border: none; shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .score-input { width: 60px; text-align: center; }
+        .deduction-input { background-color: #fff5f5; color: #dc3545; border-color: #ffc9c9; }
+        .deduction-input:focus { border-color: #dc3545; box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.25); }
+        
+        tr.absent-row td { background-color: #e9ecef; color: #6c757d; }
+        tr.absent-row input[type="number"] { background-color: #e9ecef; border-color: #ced4da; pointer-events: none; }
+
+        .loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8); z-index: 9999;
+            display: none; justify-content: center; align-items: center;
+        }
+        .accordion-button:not(.collapsed) { background-color: #e7f1ff; color: #0c63e4; }
+        .table-responsive::-webkit-scrollbar { height: 8px; }
+        .table-responsive::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+        .chart-container { position: relative; height: 250px; width: 100%; }
+        .badge-topic { font-size: 0.9em; margin-right: 5px; }
+        .report-section { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 5px; }
+        
+        .custom-nav-pills .nav-link {
+            border: 1px solid #dee2e6;
+            margin: 0 5px;
+            border-radius: 50rem;
+            color: #495057;
+            background-color: #fff;
+            transition: all 0.3s;
+            padding: 10px 20px;
+        }
+        .custom-nav-pills .nav-link.active {
+            background-color: #0d6efd;
+            color: white;
+            border-color: #0d6efd;
+            box-shadow: 0 4px 6px rgba(13, 110, 253, 0.3);
+        }
+        #tab-student-del.active { background-color: #dc3545; border-color: #dc3545; color: white !important; }
+
+        /* DSE Badge Colors */
+        .badge-dse-5starstar { background-color: #800080; color: white; } 
+        .badge-dse-5star { background-color: #9932cc; color: white; }
+        .badge-dse-5 { background-color: #28a745; color: white; } 
+        .badge-dse-4 { background-color: #20c997; color: white; }
+        .badge-dse-3 { background-color: #0d6efd; color: white; } 
+        .badge-dse-2 { background-color: #ffc107; color: black; } 
+        .badge-dse-1 { background-color: #fd7e14; color: white; } 
+        .badge-dse-U { background-color: #6c757d; color: white; } 
+        .badge-dse-ABS { background-color: #adb5bd; color: white; } 
+        
+        .hiddenRow { padding: 0 !important; }
+        .dse-distribution-container { padding: 15px; background-color: #f8f9fa; border-top: 1px solid #dee2e6; }
+        .student-link { color: #0d6efd; cursor: pointer; text-decoration: none; }
+        .student-link:hover { text-decoration: underline; color: #0a58ca; }
+    </style>
+</head>
+<body>
+
+<div id="loadingOverlay" class="loading-overlay"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>
+
+<!-- Login Screen -->
+<div id="loginScreen" class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card p-4">
+                <h3 class="text-center mb-4"><i class="fas fa-chart-line text-primary"></i> 數學成績追蹤系統</h3>
+                <ul class="nav nav-pills nav-fill mb-3" role="tablist">
+                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#teacher-login">教師登入</button></li>
+                    <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#student-login">學生登入</button></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="teacher-login">
+                        <form id="teacherLoginForm">
+                            <div class="mb-3"><input type="email" id="tEmail" class="form-control" placeholder="Email" required></div>
+                            <div class="mb-3"><input type="password" id="tPass" class="form-control" placeholder="Password" required></div>
+                            <button type="submit" class="btn btn-primary w-100">登入系統</button>
+                        </form>
+                    </div>
+                    <div class="tab-pane fade" id="student-login">
+                        <form id="studentLoginForm">
+                            <div class="mb-3"><input type="text" id="sId" class="form-control" placeholder="學生編號 (s23001)" required></div>
+                            <div class="mb-3"><input type="password" id="sPass" class="form-control" placeholder="密碼" required></div>
+                            <button type="submit" class="btn btn-success w-100">查詢成績</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main App (Teacher) -->
+<div id="teacherApp" class="container-fluid d-none">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 sidebar p-3">
+            <h4 class="text-white mb-4">數學科成績追蹤及分析系統</h4>
+            <div class="mb-3 text-white-50 small">當前學年: <span id="displayCurrentYear" class="fw-bold text-warning">Loading...</span></div>
+            <nav class="nav flex-column">
+                <a class="nav-link active" onclick="showSection('section-students')"><i class="fas fa-users me-2"></i> 學生管理</a>
+                <a class="nav-link" onclick="showSection('section-classes')"><i class="fas fa-chalkboard-teacher me-2"></i> 學年與編班</a>
+                <a class="nav-link" onclick="showSection('section-groups')"><i class="fas fa-layer-group me-2"></i> 數學分組</a>
+                <a class="nav-link" onclick="showSection('section-assessments')"><i class="fas fa-file-alt me-2"></i> 測驗管理</a>
+                <a class="nav-link" onclick="showSection('section-scores')"><i class="fas fa-edit me-2"></i> 成績輸入</a>
+                <a class="nav-link" onclick="showSection('section-analysis')"><i class="fas fa-chart-line me-2"></i> 數據分析</a>
+                <hr class="text-white">
+                <a class="nav-link text-danger" onclick="handleLogout()"><i class="fas fa-sign-out-alt me-2"></i> 登出</a>
+            </nav>
+        </div>
+
+        <!-- Content -->
+        <div class="col-md-10 p-4" style="height: 100vh; overflow-y: auto;">
+            
+            <!-- Section 1: Students -->
+            <div id="section-students" class="content-section">
+                <h3><i class="fas fa-users text-primary"></i> 學生管理</h3>
+                <ul class="nav nav-tabs mb-3" id="studentMgmtTabs" role="tablist">
+                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#content-student-add"><i class="fas fa-plus-circle me-2"></i>新增/更新學生</button></li>
+                    <li class="nav-item"><button class="nav-link text-warning-emphasis" data-bs-toggle="tab" data-bs-target="#content-student-auth"><i class="fas fa-id-card me-2"></i>批量開戶</button></li>
+                    <li class="nav-item"><button class="nav-link text-danger" id="tab-student-del" data-bs-toggle="tab" data-bs-target="#content-student-del"><i class="fas fa-trash-alt me-2"></i>批量移除學生</button></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="content-student-add">
+                        <div class="card p-3 border-primary">
+                            <div class="mb-3"><label class="form-label"><strong>大量匯入學生主檔</strong> (格式：學號 [Tab] 姓名)</label><textarea id="importTextarea" class="form-control" rows="5"></textarea></div>
+                            <button class="btn btn-primary" onclick="processImport()">解析並儲存</button>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="content-student-auth">
+                        <div class="card p-3 border-warning bg-light">
+                            <h5 class="text-warning-emphasis"><i class="fas fa-key me-2"></i>批量建立學生登入帳號</h5>
+                            <div class="alert alert-warning py-2 small">Email: <code>[學號]@score-anal.firebaseapp.com</code> / 密碼: <code>YC[學號]</code></div>
+                            <div class="mb-3"><label class="form-label">請輸入學生編號</label><textarea id="authStudentTextarea" class="form-control" rows="5" placeholder="s23001"></textarea></div>
+                            <button class="btn btn-warning" onclick="processBulkAuth()"><i class="fas fa-magic me-2"></i>開始建立帳號</button>
+                            <div id="authProgressLog" class="mt-3 p-2 bg-white border rounded small text-muted" style="max-height: 150px; overflow-y: auto;"></div>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="content-student-del">
+                        <div class="card p-3 border-danger bg-light">
+                            <h5 class="text-danger">畢業生/離校生資料移除</h5>
+                            <div class="mb-3"><label class="form-label">請輸入要移除的學生編號</label><textarea id="deleteStudentTextarea" class="form-control" rows="5"></textarea></div>
+                            <button class="btn btn-danger" onclick="processBulkDelete()">確認移除</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card p-3 mt-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2"><h5>所有學生列表 (按行政班 - <span id="studentListYearDisplay" class="text-primary">Loading...</span>)</h5><span class="badge bg-secondary" id="totalStudentCount">0 人</span></div>
+                    <div id="studentListContainer" style="max-height: 600px; overflow-y: auto;"><div class="accordion" id="studentListAccordion"></div></div>
+                </div>
+            </div>
+
+            <!-- Section 2: Administrative Classes -->
+            <div id="section-classes" class="content-section d-none">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3><i class="fas fa-chalkboard-teacher text-primary"></i> 學年與編班</h3>
+                    <div class="input-group w-auto">
+                        <span class="input-group-text">操作學年</span>
+                        <select id="yearSelector" class="form-select" onchange="handleYearChange()"></select>
+                        <button class="btn btn-outline-warning" onclick="setSystemYear()" title="設為預設"><i class="fas fa-check me-1"></i>設為預設</button>
+                        <button class="btn btn-outline-secondary" onclick="addNewYear()">+ 新增</button>
+                    </div>
+                </div>
+                <div class="card p-3 mb-4 border-primary">
+                    <h5 class="text-primary">批量匯入行政班資料</h5>
+                    <div class="mb-2"><label class="small text-muted">格式：<strong>學生編號 [Tab] 班別 [Tab] 學號</strong></label><textarea id="importEnrollmentTextarea" class="form-control" rows="3"></textarea></div>
+                    <button class="btn btn-primary btn-sm" onclick="processEnrollmentImport()">更新班級資料</button>
+                </div>
+                <div class="card p-3"><div class="d-flex justify-content-between mb-2"><h5>行政班級名單</h5><button class="btn btn-sm btn-secondary" onclick="loadEnrollments()">重新整理</button></div><div class="accordion" id="classAccordion"></div></div>
+            </div>
+
+            <!-- Section 3: Math Groups -->
+            <div id="section-groups" class="content-section d-none">
+                <div class="d-flex justify-content-between mb-3">
+                    <h3><i class="fas fa-layer-group text-primary"></i> 數學分組管理</h3>
+                    <div class="text-muted fs-5 current-year-display"></div>
+                </div>
+                <div class="row">
+                    <div class="col-md-5">
+                        <div class="card p-3 border-success h-100">
+                            <h5 class="text-success">新增/編輯組別</h5>
+                            <div class="mb-3"><label>學年</label><input type="text" class="form-control current-year-display-input" disabled></div>
+                            <div class="mb-3"><label>組別名稱</label><input type="text" id="targetGroupName" class="form-control" placeholder="Group 1"></div>
+                            
+                            <!-- Extended Part Checkbox -->
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="groupIsExtended">
+                                <label class="form-check-label fw-bold text-primary" for="groupIsExtended">
+                                    屬於延伸部分 (M1/M2)
+                                </label>
+                                <div class="form-text text-muted small">勾選後將使用延伸部分的 DSE 評級標準 (5** > 85%)</div>
+                            </div>
+
+                            <div class="mb-3"><label>學生編號列表</label><textarea id="groupStudentList" class="form-control" rows="8"></textarea></div>
+                            <button class="btn btn-success w-100" onclick="processGroupAssignment()">儲存設定</button>
+                        </div>
+                    </div>
+                    <div class="col-md-7">
+                        <div class="card p-3 h-100"><h5>現有分組名單</h5><div class="accordion" id="groupAccordion"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 4: Assessments -->
+            <div id="section-assessments" class="content-section d-none">
+                <h3><i class="fas fa-file-alt text-primary"></i> 測驗管理</h3>
+                <div class="card p-3 mb-4 bg-light">
+                    <ul class="nav nav-pills custom-nav-pills nav-fill" role="tablist">
+                        <li class="nav-item">
+                            <button class="nav-link active" id="btn-create-test-tab" data-bs-toggle="pill" data-bs-target="#tab-create-test" type="button" onclick="cancelEditTest()">
+                                <i class="fas fa-plus-circle me-2"></i>建立新測驗
+                            </button>
+                        </li>
+                        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-list-test" onclick="renderAssessmentList()"><i class="fas fa-list me-2"></i>查閱測驗列表</button></li>
+                    </ul>
+                </div>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="tab-create-test">
+                        <div class="card p-4 border-primary">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="text-primary" id="createTestFormTitle">1. 基本資訊</h5>
+                                <button id="btnCancelEdit" class="btn btn-sm btn-outline-secondary d-none" onclick="cancelEditTest()">取消編輯</button>
+                            </div>
+                            <form id="createTestForm">
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-3"><label>名稱</label><input type="text" id="testName" class="form-control" required></div>
+                                    <div class="col-md-2"><label>學年</label><select id="testYear" class="form-select" onchange="updateGroupDropdownForTest()"></select></div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">目標組別 (按 Ctrl/Cmd 多選)</label>
+                                        <select id="testGroup" class="form-select" multiple size="3" required></select>
+                                    </div>
+                                    <div class="col-md-2"><label>類型</label><select id="testType" class="form-select"><option value="Quiz">小測</option><option value="Uniform Test">統測</option><option value="Exam">考試</option></select></div>
+                                    <div class="col-md-2"><label>題數</label><input type="number" id="testQCount" class="form-control" min="1" max="50" value="5" onchange="renderQuestionInputs()"></div>
+                                </div>
+                                <h5 class="text-primary">2. 題目批量設定</h5>
+                                <div class="card bg-light p-3 mb-4">
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-md-2"><input type="number" id="bulkStart" class="form-control form-control-sm" placeholder="Start Q"></div>
+                                        <div class="col-md-2"><input type="number" id="bulkEnd" class="form-control form-control-sm" placeholder="End Q"></div>
+                                        <div class="col-md-2"><select id="bulkType" class="form-select form-select-sm"><option value="">Type</option><option value="Long">長題目</option><option value="MC">MC</option></select></div>
+                                        <div class="col-md-2"><select id="bulkDiff" class="form-select form-select-sm"><option value="">Diff</option><option value="A">A</option><option value="A1">A1</option><option value="A2">A2</option><option value="B">B</option></select></div>
+                                        <div class="col-md-2"><input type="number" id="bulkScore" class="form-control form-control-sm" placeholder="Score"></div>
+                                        <div class="col-md-2"><button type="button" class="btn btn-warning btn-sm w-100" onclick="applyBulkSettings()">套用</button></div>
+                                        <div class="col-md-2"><input type="text" id="bulkTopic" class="form-control form-control-sm" placeholder="Topic"></div>
+                                        <div class="col-md-2"><input type="text" id="bulkSub" class="form-control form-control-sm" placeholder="Sub"></div>
+                                    </div>
+                                </div>
+                                <div class="table-responsive mb-4">
+                                    <table class="table table-bordered text-center align-middle"><thead class="table-light"><tr><th width="5%">#</th><th width="25%">Topic</th><th width="20%">Sub-topic</th><th width="15%">Type</th><th width="15%">Diff</th><th width="10%">Max</th></tr></thead><tbody id="questionBuilderBody"></tbody></table>
+                                </div>
+                                <button type="submit" id="btnSaveTest" class="btn btn-primary btn-lg w-100">儲存測驗</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="tab-list-test">
+                        <div class="card p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="d-flex align-items-center"><label class="me-2 fw-bold">篩選組別:</label><select id="viewTestGroupFilter" class="form-select w-auto" onchange="renderAssessmentList()"><option value="">所有組別</option></select></div>
+                                <button class="btn btn-sm btn-secondary" onclick="renderAssessmentList()">重新整理</button>
+                            </div>
+                            <div class="table-responsive"><table class="table table-hover table-striped"><thead class="table-dark"><tr><th>名稱</th><th>學年</th><th>組別</th><th>題目數</th><th>總分</th><th>操作</th></tr></thead><tbody id="assessmentListBody"></tbody></table></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 5: Scores -->
+            <div id="section-scores" class="content-section d-none">
+                <h3><i class="fas fa-edit text-primary"></i> 成績輸入</h3>
+                <div class="card p-3 mt-3">
+                    <div class="alert alert-info py-2 small">Tips: 支援 Excel 複製貼上 (Ctrl+V) 批量輸入。紅色欄位 (PP, U, PEN) 請輸入負值以扣分。<br><strong>勾選「缺席」將不計算該生成績。</strong></div>
+                    <div class="row mb-3"><div class="col-md-6"><label>選擇測驗</label><select id="scoreTestSelect" class="form-select" onchange="loadScoreEntryTable()"></select></div></div>
+                    <div id="scoreEntryArea" class="table-responsive"></div>
+                    <div class="text-end mt-3"><button class="btn btn-success" onclick="saveScores()">儲存成績</button></div>
+                </div>
+            </div>
+
+            <!-- Section 6: Analysis -->
+            <div id="section-analysis" class="content-section d-none">
+                <h3><i class="fas fa-chart-line text-primary"></i> 數據分析</h3>
+                <div class="card p-3 mb-4 bg-light">
+                    <ul class="nav nav-pills custom-nav-pills nav-fill" role="tablist">
+                        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#anal-group-tab"><i class="fas fa-users fa-lg me-2"></i>組別整體分析</button></li>
+                        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#anal-student-tab"><i class="fas fa-user-graduate fa-lg me-2"></i>個別學生分析</button></li>
+                    </ul>
+                </div>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="anal-group-tab">
+                        <div class="card p-3 mb-3 border-primary">
+                            <div class="row g-3">
+                                <div class="col-md-4"><label>學年</label><select id="analGroupYear" class="form-select" onchange="updateAnalGroupDropdown()"></select></div>
+                                <div class="col-md-4"><label>組別</label><select id="analGroupSelect" class="form-select"></select></div>
+                                <div class="col-md-4 d-flex align-items-center">
+                                    <div class="form-check form-switch me-3" title="開啟後將顯示該測驗所有組別的學生數據">
+                                        <input class="form-check-input" type="checkbox" id="analIncludeAll">
+                                        <label class="form-check-label" for="analIncludeAll">包含測驗所有組別</label>
+                                    </div>
+                                    <button class="btn btn-primary w-100" onclick="performGroupAnalysis()">開始分析</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="groupAnalResult" class="d-none">
+                            <div class="card p-3"><h5><i class="fas fa-table me-2"></i>測驗詳細數據統計 (含 HKDSE 等級分佈)</h5><div class="table-responsive"><table class="table table-hover table-bordered text-center align-middle"><thead class="table-dark"><tr><th>測驗名稱</th><th>應考/總人數</th><th>滿分</th><th>平均分</th><th>中位數</th><th>最高/最低</th><th>SD</th><th>合格率</th><th>DSE 分佈</th></tr></thead><tbody id="groupAnalTableBody"></tbody></table></div></div>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="anal-student-tab">
+                        <div class="card p-3 mb-3 border-info">
+                            <div class="row g-3">
+                                <div class="col-md-4"><label>選擇學年</label><select id="analStudentYear" class="form-select"></select></div>
+                                <div class="col-md-6"><label>輸入學生編號</label><input type="text" id="analStudentId" class="form-control" placeholder="s23001"></div>
+                                <div class="col-md-2">
+                                    <label>篩選組別 (選填)</label>
+                                    <select id="analStudentGroupFilter" class="form-select"><option value="">所有組別</option></select>
+                                </div>
+                                <div class="col-md-2 d-flex align-items-end"><button class="btn btn-info w-100 text-white" onclick="performStudentAnalysis()"><i class="fas fa-search me-2"></i>分析</button></div>
+                            </div>
+                        </div>
+                        <div id="studentAnalResult" class="d-none">
+                            <div class="card p-3 mb-3 border-info shadow-sm"><h4 id="analStudentName" class="text-info fw-bold mb-1"></h4><p id="analStudentInfo" class="text-muted mb-0 small"></p></div>
+                            <div class="report-section mb-4 shadow-sm"><h5 class="text-warning-emphasis fw-bold mb-3">AI 學習診斷報告</h5><div id="aiDiagnosticReport" class="text-dark"></div></div>
+                            <div class="row mb-4">
+                                <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>課題表現</h5><div class="table-responsive" style="max-height: 300px; overflow-y: auto;"><table class="table table-sm table-bordered table-striped"><thead class="table-light sticky-top"><tr><th>課題</th><th>得分/滿分</th><th>%</th></tr></thead><tbody id="studentTopicTable"></tbody></table></div></div></div>
+                                <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>題型表現</h5><div class="chart-container"><canvas id="studentTypeBar"></canvas></div></div></div>
+                                <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>MC題難度表現</h5><div class="chart-container"><canvas id="studentMCDiffChart"></canvas></div></div></div>
+                                <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>長題目難度表現</h5><div class="chart-container"><canvas id="studentLongDiffChart"></canvas></div></div></div>
+                            </div>
+                            <div class="card p-3 shadow-sm"><h5>歷次測驗成績表</h5><table class="table table-striped text-center"><thead><tr><th>測驗名稱</th><th>得分/滿分</th><th>百分比</th><th>DSE 推算</th><th>狀態</th></tr></thead><tbody id="studentScoreTableBody"></tbody></table></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main App (Student) -->
+<div id="studentApp" class="container mt-4 d-none">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3><i class="fas fa-user-graduate text-success"></i> 我的學習儀表板</h3>
+        <button class="btn btn-outline-danger" onclick="handleLogout()">登出</button>
+    </div>
+
+    <div class="card p-4 mb-4 border-success shadow-sm">
+        <h4 id="myStudentName" class="text-success fw-bold"></h4>
+        <p id="myStudentInfo" class="text-muted mb-0"></p>
+    </div>
+    
+    <div class="row mb-4">
+        <div class="col-md-4">
+             <div class="input-group">
+                <span class="input-group-text"><i class="fas fa-calendar-alt"></i> 學年篩選</span>
+                <select id="myStudentYear" class="form-select"></select>
+            </div>
+        </div>
+        <div class="col-md-4">
+             <div class="input-group">
+                <span class="input-group-text"><i class="fas fa-layer-group"></i> 組別篩選</span>
+                <select id="myStudentGroupFilter" class="form-select"><option value="">所有組別</option></select>
+            </div>
+        </div>
+    </div>
+
+    <div class="report-section mb-4 shadow-sm">
+        <h5 class="text-warning-emphasis fw-bold mb-3"><i class="fas fa-lightbulb me-2"></i>AI 學習診斷報告</h5>
+        <div id="myAiReport" class="text-dark">載入中...</div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>課題表現</h5><div class="table-responsive" style="max-height: 300px; overflow-y: auto;"><table class="table table-sm table-bordered table-striped"><thead class="table-light sticky-top"><tr><th>課題</th><th>得分/滿分</th><th>%</th></tr></thead><tbody id="myTopicTable"></tbody></table></div></div></div>
+        <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>題型表現</h5><div class="chart-container"><canvas id="myTypeBar"></canvas></div></div></div>
+        <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>MC題難度表現</h5><div class="chart-container"><canvas id="myMCDiffChart"></canvas></div></div></div>
+        <div class="col-md-6 mb-4"><div class="card p-3 h-100 shadow-sm"><h5>長題目難度表現</h5><div class="chart-container"><canvas id="myLongDiffChart"></canvas></div></div></div>
+    </div>
+
+    <div class="card p-3 shadow-sm">
+        <h5><i class="fas fa-history me-2"></i>歷次測驗成績表</h5>
+        <table class="table table-striped text-center">
+            <thead><tr><th>測驗名稱</th><th>得分/滿分</th><th>百分比</th><th>DSE 推算</th><th>狀態</th></tr></thead>
+            <tbody id="myScoreTableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Message Modal -->
+<div class="modal fade" id="msgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="msgTitle">訊息</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body" id="msgBody"></div>
+            <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">確定</button></div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap & Charts -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+    import { getDatabase, ref, set, get, update, remove, onValue } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyAh5FDAL4UpO4h-ob23JCXmx3dtQspGMUw",
+        authDomain: "score-anal.firebaseapp.com",
+        databaseURL: "https://score-anal-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "score-anal",
+        storageBucket: "score-anal.firebasestorage.app",
+        messagingSenderId: "470683987298",
+        appId: "1:470683987298:web:58e76f263c8583e829903b"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+    const secondaryApp = initializeApp(firebaseConfig, "Secondary");
+    const secondaryAuth = getAuth(secondaryApp);
+
+    let currentUser = null, currentSystemYear = "2025-2026", allYears = [], studentsMap = {}, assessmentsMap = {}, enrollmentsMap = {}, groupsMetaMap = {};
+    let editingTestId = null; 
+
+    function showMsg(title, body) { 
+        const el = document.getElementById('msgModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(el);
+        document.getElementById('msgTitle').innerText = title;
+        document.getElementById('msgBody').innerText = body;
+        modal.show();
+    } 
+    function showLoading(show) { document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none'; }
+    window.showSection = (id) => {
+        document.querySelectorAll('.content-section').forEach(el => el.classList.add('d-none'));
+        document.getElementById(id).classList.remove('d-none');
+        if(id==='section-classes') loadEnrollments();
+        if(id==='section-groups') loadGroups();
+        if(id==='section-assessments') updateGroupDropdownForTest();
+        if(id==='section-analysis') updateAnalYearDropdown();
+    };
+
+    // HKDSE Grading Helper (Core)
+    const DSE_CUTOFFS_CORE = [
+        { l: 'Level 5**', m: 92, c: 'badge-dse-5starstar' }, { l: 'Level 5*', m: 85, c: 'badge-dse-5star' },
+        { l: 'Level 5', m: 76, c: 'badge-dse-5' }, { l: 'Level 4', m: 64, c: 'badge-dse-4' },
+        { l: 'Level 3', m: 54, c: 'badge-dse-3' }, { l: 'Level 2', m: 35, c: 'badge-dse-2' },
+        { l: 'Level 1', m: 20, c: 'badge-dse-1' }, { l: 'U', m: 0, c: 'badge-dse-U' }
+    ];
+    // HKDSE Grading Helper (Extended Part)
+    const DSE_CUTOFFS_EXT = [
+        { l: 'Level 5**', m: 85, c: 'badge-dse-5starstar' }, { l: 'Level 5*', m: 75, c: 'badge-dse-5star' },
+        { l: 'Level 5', m: 65, c: 'badge-dse-5' }, { l: 'Level 4', m: 58, c: 'badge-dse-4' },
+        { l: 'Level 3', m: 47, c: 'badge-dse-3' }, { l: 'Level 2', m: 31, c: 'badge-dse-2' },
+        { l: 'Level 1', m: 20, c: 'badge-dse-1' }, { l: 'U', m: 0, c: 'badge-dse-U' }
+    ];
+
+    function getDSELevel(pct, isExtended = false) {
+        const cutoffs = isExtended ? DSE_CUTOFFS_EXT : DSE_CUTOFFS_CORE;
+        const grade = cutoffs.find(g => pct >= g.m);
+        return grade ? { level: grade.l, class: grade.c } : { level: 'U', class: 'badge-dse-U' };
+    }
+    
+    // Pass Threshold (Level 2 = 35% for Core, 31% for Extended)
+    function checkPass(pct, isExtended = false) {
+        return pct >= 35;
+    }
+
+    async function setupUserRole(user) {
+        const uid = user.uid; const email = user.email; const userRef = ref(db, `users/${uid}`);
+        try { const snap = await get(userRef); if (!snap.exists()) { if (email.includes('@score-anal.firebaseapp.com')) { const sid = email.split('@')[0]; await set(userRef, { role: 'student', linkedStudentId: sid }); } else { await set(userRef, { role: 'teacher' }); } } } catch (e) {}
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+        if(user) { await setupUserRole(user); document.getElementById('loginScreen').classList.add('d-none'); if (user.email.includes('@score-anal')) { initStudentView(user); } else { initTeacherView(); } } else { document.getElementById('loginScreen').classList.remove('d-none'); document.getElementById('teacherApp').classList.add('d-none'); document.getElementById('studentApp').classList.add('d-none'); }
+    });
+
+    document.getElementById('teacherLoginForm').addEventListener('submit', async(e)=>{ e.preventDefault(); signInWithEmailAndPassword(auth, document.getElementById('tEmail').value, document.getElementById('tPass').value).catch(e=>alert(e.message)); });
+    document.getElementById('studentLoginForm').addEventListener('submit', async(e)=>{ e.preventDefault(); signInWithEmailAndPassword(auth, `${document.getElementById('sId').value}@score-anal.firebaseapp.com`, document.getElementById('sPass').value).catch(e=>alert("登入失敗")); });
+    window.handleLogout = () => signOut(auth);
+
+    async function initTeacherView() {
+        document.getElementById('teacherApp').classList.remove('d-none');
+        const handleDbError = (error) => { console.error("DB Error:", error); if(error.code === 'PERMISSION_DENIED') showMsg("權限錯誤", "無法存取資料庫。"); };
+        onValue(ref(db, 'system'), s=>{ const v=s.val(); if(v){ currentSystemYear=v.currentYear; allYears=v.years; updateYearSelectors(); renderStudentList(); } }, handleDbError);
+        onValue(ref(db, 'students'), s=>{ studentsMap=s.val()||{}; renderStudentList(); document.getElementById('totalStudentCount').innerText = `${Object.keys(studentsMap).length} 人`; }, handleDbError);
+        onValue(ref(db, 'assessments'), s=>{ assessmentsMap=s.val()||{}; renderAssessmentList(); updateScoreTestSelect(); }, handleDbError);
+        // Load Groups Metadata (safe read for teacher)
+        onValue(ref(db, 'groups'), s => { groupsMetaMap = s.val() || {}; }, handleDbError);
+    }
+
+    function updateYearSelectors() { const els = ['yearSelector', 'testYear', 'analGroupYear', 'analStudentYear', 'myStudentYear']; els.forEach(id => { const sel = document.getElementById(id); if(!sel)return; sel.innerHTML = ''; if (id === 'analStudentYear' || id === 'myStudentYear') sel.innerHTML += `<option value="">所有學年</option>`; allYears.forEach(y => sel.innerHTML += `<option value="${y}" ${y===currentSystemYear?'selected':''}>${y}</option>`); }); updateYearDisplays(); updateAnalGroupDropdown(); document.getElementById('displayCurrentYear').innerText = currentSystemYear; }
+    function updateYearDisplays() { const y = document.getElementById('yearSelector').value; document.querySelectorAll('.current-year-display').forEach(el => el.innerText = `學年：${y}`); document.querySelectorAll('.current-year-display-input').forEach(el => el.value = y); }
+    window.handleYearChange = () => { updateYearDisplays(); loadEnrollments(); loadGroups(); };
+    window.addNewYear = async () => { const input = prompt("請輸入新學年 (格式: YYYY-YYYY):"); if(!input) return; if(allYears.includes(input)) return alert("已存在"); const newYears = [...allYears, input].sort((a,b)=>parseInt(a)-parseInt(b)); try { await update(ref(db, 'system'), { years: newYears }); showMsg("成功", `已新增 ${input}`); } catch(e) { showMsg("錯誤", e.message); } };
+    window.setSystemYear = async () => { const selected = document.getElementById('yearSelector').value; if(confirm(`確定更改系統預設學年為 "${selected}"？`)) { await update(ref(db, 'system'), { currentYear: selected }); showMsg("設定成功", `預設學年更新為 ${selected}`); } }
+
+    window.processImport = async() => { const t = document.getElementById('importTextarea').value; const u={}; let count = 0; t.split('\n').forEach(l=>{ const[i,n]=l.split('\t'); if(i) { u[`students/${i.trim()}`]={name:n.trim(),status:'active'}; count++; } }); await update(ref(db), u); document.getElementById('importTextarea').value = ""; showMsg("匯入成功", `${count} 筆`); };
+    window.processBulkAuth = async () => { const text = document.getElementById('authStudentTextarea').value; if (!text.trim()) return alert("請輸入編號"); const sids = text.trim().split(/[\s,]+/); const logEl = document.getElementById('authProgressLog'); logEl.innerHTML = "Processing...<br>"; showLoading(true); let success = 0, fail = 0; for (const sid of sids) { if (!sid) continue; const email = `${sid}@score-anal.firebaseapp.com`; try { const uc = await createUserWithEmailAndPassword(secondaryAuth, email, `YC${sid}`); await set(ref(db, `users/${uc.user.uid}`), { role: 'student', linkedStudentId: sid }); logEl.innerHTML += `<span class="text-success">✔ ${sid}</span><br>`; success++; } catch (e) { logEl.innerHTML += `<span class="text-danger">✘ ${sid}: ${e.code==='auth/email-already-in-use'?'Exists':e.message}</span><br>`; fail++; } logEl.scrollTop = logEl.scrollHeight; } await signOut(secondaryAuth); showLoading(false); showMsg("完成", `成功:${success}, 失敗:${fail}`); };
+    window.processBulkDelete = async () => { const text = document.getElementById('deleteStudentTextarea').value; if (!text.trim()) return alert("輸入編號"); const sids = text.trim().split(/[\s,]+/); const updates = {}; let count = 0; sids.forEach(sid => { if(sid && studentsMap[sid]) { updates[`students/${sid}`] = null; count++; } }); if (count === 0) return alert("無效編號"); if (confirm(`刪除 ${count} 名學生？`)) { try { showLoading(true); await update(ref(db), updates); document.getElementById('deleteStudentTextarea').value = ""; showMsg("成功", `已刪除 ${count} 人`); } catch(e) { showMsg("錯誤", e.message); } finally { showLoading(false); } } };
+    
+    async function renderStudentList() { 
+        if (!currentSystemYear) return; document.getElementById('studentListYearDisplay').innerText = currentSystemYear;
+        const snap = await get(ref(db, `enrollments/${currentSystemYear}`)); const enrolls = snap.val() || {}; const grouped = {}; const UN = "待編班";
+        Object.entries(studentsMap).forEach(([sid, data]) => { const en = enrolls[sid]; const cls = en && en.homeClass ? en.homeClass : UN; const no = en && en.classNo ? en.classNo : 999; if (!grouped[cls]) grouped[cls] = []; grouped[cls].push({ sid, ...data, classNo: no }); });
+        const sortedClasses = Object.keys(grouped).sort((a,b) => (a===UN?1:b===UN?-1:a.localeCompare(b)));
+        const acc = document.getElementById('studentListAccordion'); acc.innerHTML = ''; let totalCount = 0;
+        sortedClasses.forEach((cls, idx) => {
+            const studs = grouped[cls].sort((a,b) => (a.classNo - b.classNo)); totalCount += studs.length; const id = `sl_${idx}`;
+            let rows = studs.map(s => `<tr><td>${s.sid}</td><td>${s.name}</td><td>${s.classNo === 999 ? '-' : s.classNo}</td><td><span class="badge bg-${s.status==='active'?'success':'secondary'}">${s.status}</span></td><td>-</td></tr>`).join('');
+            acc.innerHTML += `<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#${id}"><strong>${cls}</strong> <span class="badge bg-secondary ms-2">${studs.length}</span></button></h2><div id="${id}" class="accordion-collapse collapse" data-bs-parent="#studentListAccordion"><div class="accordion-body p-0"><table class="table table-sm table-striped mb-0"><thead><tr><th>學號</th><th>姓名</th><th>班號</th><th>狀態</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
+        });
+        document.getElementById('totalStudentCount').innerText = `${totalCount} 人`;
+    }
+
+    window.loadEnrollments = () => onValue(ref(db, `enrollments/${document.getElementById('yearSelector').value}`), s=>{ enrollmentsMap=s.val()||{}; renderClassAccordion(); renderGroupAccordion(); }, {onlyOnce:true});
+    window.processEnrollmentImport = async() => { const y = document.getElementById('yearSelector').value, u={}; document.getElementById('importEnrollmentTextarea').value.split('\n').forEach(l=>{ const[s,c,n]=l.split(/[ \t]+/); if(s){u[`enrollments/${y}/${s}/homeClass`]=c;u[`enrollments/${y}/${s}/classNo`]=Number(n)||0;} }); await update(ref(db), u); loadEnrollments(); };
+    function renderClassAccordion() { const g={}; Object.keys(studentsMap).forEach(s=>{const c=enrollmentsMap[s]?.homeClass||"未分班"; if(!g[c])g[c]=[]; g[c].push({s,...studentsMap[s],...enrollmentsMap[s]})}); document.getElementById('classAccordion').innerHTML = Object.keys(g).sort().map((c,i)=>`<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#c${i}">${c} (${g[c].length})</button></h2><div id="c${i}" class="accordion-collapse collapse"><div class="accordion-body"><table class="table table-sm"><tbody>${g[c].sort((a,b)=>(a.classNo||999)-(b.classNo||999)).map(x=>`<tr><td>${x.s}</td><td>${x.name}</td><td>${x.classNo||'-'}</td></tr>`).join('')}</tbody></table></div></div></div>`).join(''); }
+    
+    window.loadGroups = window.loadEnrollments; 
+    
+    window.processGroupAssignment = async() => { 
+        const y=document.getElementById('yearSelector').value;
+        const g=document.getElementById('targetGroupName').value;
+        const isExt=document.getElementById('groupIsExtended').checked;
+        const u={}; 
+        document.getElementById('groupStudentList').value.split(/[\s,]+/).forEach(s=>{
+            if(s&&studentsMap[s]) u[`enrollments/${y}/${s}/mathGroup`]=g;
+        });
+        u[`groups/${y}/${g}`] = { isExtended: isExt };
+        await update(ref(db),u); 
+        document.getElementById('groupStudentList').value=''; 
+        loadGroups(); 
+    };
+
+    function renderGroupAccordion() { const g={}; Object.keys(enrollmentsMap).forEach(s=>{const m=enrollmentsMap[s].mathGroup; if(m){if(!g[m])g[m]=[]; g[m].push({s,n:studentsMap[s]?.name,c:enrollmentsMap[s].homeClass})}}); document.getElementById('groupAccordion').innerHTML = Object.keys(g).sort().map((m,i)=>`<div class="accordion-item"><h2 class="accordion-header"><button class="accordion-button collapsed" data-bs-toggle="collapse" data-bs-target="#g${i}">${m} (${g[m].length})</button></h2><div id="g${i}" class="accordion-collapse collapse"><div class="accordion-body"><table class="table table-sm"><tbody>${g[m].map(x=>`<tr><td>${x.s}</td><td>${x.n}</td><td>${x.c||'-'}</td></tr>`).join('')}</tbody></table></div></div></div>`).join(''); }
+
+    window.updateGroupDropdownForTest = async() => { const y=document.getElementById('testYear').value, s=await get(ref(db,`enrollments/${y}`)), d=s.val()||{}, g=new Set(); Object.values(d).forEach(x=>{if(x.mathGroup)g.add(x.mathGroup)}); document.getElementById('testGroup').innerHTML = Array.from(g).sort().map(x=>`<option value="${x}">${x}</option>`).join(''); };
+    
+    window.renderQuestionInputs = (forceData = null) => { 
+        const count = document.getElementById('testQCount').value;
+        const tbody = document.getElementById('questionBuilderBody');
+        tbody.innerHTML = ''; 
+        
+        for(let i=1; i<=count; i++) {
+            const data = forceData ? forceData[i-1] : null;
+            const topic = data ? data.topic : '';
+            const sub = data ? data.subTopic : '';
+            const type = data ? data.type : 'Long';
+            const diff = data ? data.difficulty : 'A1';
+            const max = data ? data.maxScore : 10;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${i}</td><td><input class="form-control q-topic" value="${topic}"></td><td><input class="form-control q-sub" value="${sub}"></td><td><select class="form-select q-type" onchange="updateDiff(this)"><option value="Long" ${type==='Long'?'selected':''}>Long</option><option value="MC" ${type==='MC'?'selected':''}>MC</option></select></td><td><select class="form-select q-diff"></select></td><td><input type="number" class="form-control q-max" value="${max}"></td>`;
+            tbody.appendChild(tr);
+            const diffSel = tr.querySelector('.q-diff');
+            updateDiff(tr.querySelector('.q-type'));
+            diffSel.value = diff;
+        }
+    };
+
+    window.updateDiff = (el) => {
+        const sel = el.closest('tr').querySelector('.q-diff');
+        const oldVal = sel.value;
+        sel.innerHTML = el.value === 'Long' ? '<option value="A1">A1</option><option value="A2">A2</option><option value="B">B</option>' : '<option value="A">A</option><option value="B">B</option>';
+        if(oldVal && Array.from(sel.options).some(o=>o.value===oldVal)) sel.value = oldVal;
+    };
+
+    window.applyBulkSettings = () => { 
+        const start = parseInt(document.getElementById('bulkStart').value);
+        const end = parseInt(document.getElementById('bulkEnd').value);
+        if(isNaN(start) || isNaN(end)) return;
+        
+        const bTopic = document.getElementById('bulkTopic').value;
+        const bSub = document.getElementById('bulkSub').value;
+        const bType = document.getElementById('bulkType').value;
+        const bDiff = document.getElementById('bulkDiff').value;
+        const bScore = document.getElementById('bulkScore').value;
+
+        Array.from(document.getElementById('questionBuilderBody').rows).forEach((r,i) => { 
+            if(i+1 >= start && i+1 <= end) { 
+                if(bTopic) r.querySelector('.q-topic').value = bTopic;
+                if(bSub) r.querySelector('.q-sub').value = bSub;
+                if(bScore) r.querySelector('.q-max').value = bScore;
+                if(bType) {
+                    const tSel = r.querySelector('.q-type');
+                    tSel.value = bType;
+                    updateDiff(tSel);
+                }
+                if(bDiff) {
+                    const dSel = r.querySelector('.q-diff');
+                    if(Array.from(dSel.options).some(o=>o.value===bDiff)) dSel.value = bDiff;
+                }
+            } 
+        }); 
+    };
+    
+    document.getElementById('createTestForm').addEventListener('submit', async(e)=>{ 
+        e.preventDefault(); 
+        const qs=[]; 
+        document.querySelectorAll('#questionBuilderBody tr').forEach((r,i)=>qs.push({id:`q${i+1}`,topic:r.querySelector('.q-topic').value,subTopic:r.querySelector('.q-sub').value,type:r.querySelector('.q-type').value,difficulty:r.querySelector('.q-diff').value,maxScore:Number(r.querySelector('.q-max').value)}));
+        const testId = editingTestId ? editingTestId : `test_${Date.now()}`;
+        const selectedGroups = Array.from(document.getElementById('testGroup').selectedOptions).map(opt => opt.value);
+        const testData = { name: document.getElementById('testName').value, year: document.getElementById('testYear').value, targetGroups: selectedGroups, targetGroup: selectedGroups[0], type: document.getElementById('testType').value, totalQuestions: qs.length, questions: qs };
+        try {
+            if (editingTestId) { await update(ref(db, `assessments/${testId}`), testData); showMsg("更新成功", "測驗資料已更新。"); } else { await set(ref(db, `assessments/${testId}`), testData); showMsg("建立成功", "新測驗已建立。"); }
+            cancelEditTest();
+            if(document.querySelector('#tab-list-test.active')) renderAssessmentList();
+        } catch (err) { showMsg("錯誤", err.message); }
+    });
+
+    window.renderAssessmentList = () => { 
+        const filterGroup = document.getElementById('viewTestGroupFilter').value; 
+        const tbody = document.getElementById('assessmentListBody'); 
+        const groups = new Set(); 
+        let html = '';
+        Object.entries(assessmentsMap).forEach(([id, t]) => { 
+            const tGroups = Array.isArray(t.targetGroups) ? t.targetGroups : [t.targetGroup];
+            tGroups.forEach(g => groups.add(g));
+            if (!filterGroup || tGroups.includes(filterGroup)) { 
+                const max = t.questions ? t.questions.reduce((a,b)=>a+b.maxScore,0) : 0; 
+                html += `<tr><td>${t.name}</td><td>${t.year}</td><td>${tGroups.join(', ')}</td><td>${t.totalQuestions}</td><td>${max}</td><td><button class="btn btn-sm btn-outline-primary me-1" onclick="editAssessment('${id}')"><i class="fas fa-edit"></i> 編輯</button><button class="btn btn-sm btn-outline-danger" onclick="deleteAssessment('${id}')"><i class="fas fa-trash"></i></button></td></tr>`; 
+            } 
+        });
+        tbody.innerHTML = html; 
+        const filterEl = document.getElementById('viewTestGroupFilter'); 
+        if(filterEl.options.length <= 1) { Array.from(groups).sort().forEach(g => { filterEl.innerHTML += `<option value="${g}">${g}</option>`; }); } 
+    };
+
+    window.editAssessment = async (testId) => {
+        const data = assessmentsMap[testId]; if(!data) return alert("錯誤：找不到測驗資料"); editingTestId = testId;
+        document.getElementById('testName').value = data.name; document.getElementById('testYear').value = data.year; await window.updateGroupDropdownForTest(); 
+        const tGroups = Array.isArray(data.targetGroups) ? data.targetGroups : [data.targetGroup];
+        Array.from(document.getElementById('testGroup').options).forEach(opt => { opt.selected = tGroups.includes(opt.value); });
+        document.getElementById('testType').value = data.type; document.getElementById('testQCount').value = data.totalQuestions;
+        window.renderQuestionInputs(data.questions);
+        document.getElementById('createTestFormTitle').innerText = `編輯測驗: ${data.name}`; document.getElementById('btnSaveTest').innerText = "更新測驗"; document.getElementById('btnSaveTest').classList.replace('btn-primary', 'btn-success'); document.getElementById('btnCancelEdit').classList.remove('d-none');
+        new bootstrap.Tab(document.querySelector('#btn-create-test-tab')).show();
+    };
+
+    window.cancelEditTest = () => {
+        editingTestId = null; document.getElementById('createTestForm').reset(); document.getElementById('questionBuilderBody').innerHTML = '';
+        document.getElementById('createTestFormTitle').innerText = "1. 基本資訊"; document.getElementById('btnSaveTest').innerText = "儲存測驗"; document.getElementById('btnSaveTest').classList.replace('btn-success', 'btn-primary'); document.getElementById('btnCancelEdit').classList.add('d-none');
+    };
+
+    window.deleteAssessment = async (testId) => {
+        if(!confirm("確定要刪除？")) return;
+        const deleteScores = confirm("是否同時刪除成績紀錄？");
+        try { showLoading(true); await remove(ref(db, `assessments/${testId}`)); if(deleteScores) await remove(ref(db, `scores/${testId}`)); showMsg("刪除成功", "已刪除"); renderAssessmentList(); } catch(e) { showMsg("錯誤", e.message); } finally { showLoading(false); }
+    };
+
+    window.updateScoreTestSelect = () => { document.getElementById('scoreTestSelect').innerHTML = '<option value="">請選擇</option>' + Object.entries(assessmentsMap).map(([k,v])=>`<option value="${k}">${v.year} - ${v.name} (${v.targetGroup})</option>`).join(''); };
+    
+    window.loadScoreEntryTable = async() => { 
+        const tid=document.getElementById('scoreTestSelect').value; if(!tid)return; 
+        const t=assessmentsMap[tid], en=(await get(ref(db,`enrollments/${t.year}`))).val()||{}, sc=(await get(ref(db,`scores/${tid}`))).val()||{}; 
+        const targetGroups = Array.isArray(t.targetGroups) ? t.targetGroups : [t.targetGroup];
+        const stus=Object.keys(en).filter(k => targetGroups.includes(en[k].mathGroup)).map(k=>({id:k,n:studentsMap[k].name,c:en[k].homeClass||'Z',no:en[k].classNo||999})).sort((a,b)=>a.c.localeCompare(b.c)||a.no-b.no); 
+        const qCols = t.questions.map(q=>`<th><small>${q.id}/${q.maxScore}</small></th>`).join('');
+        let rows = stus.map(s => {
+            const stuScores = sc[s.id] || {}; const pp = stuScores.pp !== undefined ? stuScores.pp : ''; const u = stuScores.u !== undefined ? stuScores.u : ''; const pen = stuScores.pen !== undefined ? stuScores.pen : ''; const isAbsent = stuScores.isAbsent || false;
+            let inputs = t.questions.map(q => { const val = stuScores[q.id] !== undefined ? stuScores[q.id] : ''; return `<td><input type="number" class="form-control form-control-sm score-input mx-auto" data-sid="${s.id}" data-qid="${q.id}" data-max="${q.maxScore}" value="${val}" onchange="calcTotal(this)" onpaste="handlePaste(event)" ${isAbsent?'disabled':''}></td>`; }).join('');
+            inputs += `<td><input type="number" class="form-control form-control-sm score-input mx-auto deduction-input" data-sid="${s.id}" data-col="pp" value="${pp}" onchange="calcTotal(this)" onpaste="handlePaste(event)" placeholder="-" ${isAbsent?'disabled':''}></td><td><input type="number" class="form-control form-control-sm score-input mx-auto deduction-input" data-sid="${s.id}" data-col="u" value="${u}" onchange="calcTotal(this)" onpaste="handlePaste(event)" placeholder="-" ${isAbsent?'disabled':''}></td><td><input type="number" class="form-control form-control-sm score-input mx-auto deduction-input" data-sid="${s.id}" data-col="pen" value="${pen}" onchange="calcTotal(this)" onpaste="handlePaste(event)" placeholder="-" ${isAbsent?'disabled':''}></td>`;
+            return `<tr class="${isAbsent ? 'absent-row' : ''}"><td class="text-start"><div class="d-flex align-items-center justify-content-between"><div><small>${s.id} ${s.c}(${s.no==999?'-':s.no})</small><br><strong>${s.n}</strong></div><div class="form-check form-switch ms-2" title="標記缺席"><input class="form-check-input absent-toggle" type="checkbox" data-sid="${s.id}" onchange="toggleAbsent(this)" ${isAbsent?'checked':''}></div></div></td>${inputs}<td><span class="fw-bold total-score" id="tot-${s.id}">${isAbsent ? 'Abs' : (stuScores.total||0)}</span></td></tr>`;
+        }).join('');
+        document.getElementById('scoreEntryArea').innerHTML=`<table id="scoreTable" class="table table-bordered table-striped text-center align-middle"><thead class="table-dark"><tr><th rowspan="2">學生 / 缺席</th><th colspan="${t.questions.length}">題目得分</th><th colspan="3" class="bg-danger border-danger">扣分項</th><th rowspan="2">總分</th></tr><tr>${qCols}<th class="bg-danger border-danger small">PP</th><th class="bg-danger border-danger small">U</th><th class="bg-danger border-danger small">PEN</th></tr></thead><tbody>${rows}</tbody></table>`; 
+    };
+    
+    window.toggleAbsent = (cb) => {
+        const row = cb.closest('tr'); const isAbsent = cb.checked; const sid = cb.dataset.sid;
+        row.querySelectorAll('input[type="number"]').forEach(input => { input.disabled = isAbsent; });
+        if(isAbsent) { row.classList.add('absent-row'); document.getElementById(`tot-${sid}`).innerText = 'Abs'; } 
+        else { row.classList.remove('absent-row'); const anyInput = row.querySelector('.score-input'); if(anyInput) calcTotal(anyInput); }
+    };
+
+    window.handlePaste = (e) => { 
+        e.preventDefault(); const r=e.target.closest('tr'); if(r.classList.contains('absent-row')) return;
+        const cIdx=Array.from(r.children).indexOf(e.target.closest('td')), rIdx=Array.from(r.parentNode.children).indexOf(r); 
+        const rows = (e.clipboardData||window.clipboardData).getData('text').trim().split('\n');
+        const tableRows = document.querySelectorAll('#scoreTable tbody tr');
+        rows.forEach((rowText, i) => {
+            const targetRow = tableRows[rIdx + i]; if(!targetRow || targetRow.classList.contains('absent-row')) return;
+            const cells = rowText.split('\t');
+            cells.forEach((val, j) => {
+                const targetCell = targetRow.children[cIdx + j]; if(targetCell) { const inp = targetCell.querySelector('input'); if(inp && !inp.disabled) { inp.value = val; calcTotal(inp); } }
+            });
+        });
+    };
+    
+    window.calcTotal = (el) => { 
+        const row = el.closest('tr'); if(row.classList.contains('absent-row')) return;
+        let sum=0; row.querySelectorAll('.score-input').forEach(i=>sum+=parseFloat(i.value)||0); document.getElementById(`tot-${el.dataset.sid}`).innerText=sum; 
+    };
+    
+    window.saveScores = async() => { 
+        const tid=document.getElementById('scoreTestSelect').value, u={}; if(!tid) return;
+        document.querySelectorAll('#scoreTable tbody tr').forEach(r=>{ 
+            const absentToggle = r.querySelector('.absent-toggle'); if(!absentToggle) return;
+            const sid = absentToggle.dataset.sid; const isAbsent = absentToggle.checked;
+            const sObj = { isAbsent: isAbsent, total: 0 }; 
+            if (!isAbsent) {
+                r.querySelectorAll('.score-input').forEach(i => { const val = parseFloat(i.value); if(!isNaN(val)) { if(i.dataset.qid) sObj[i.dataset.qid] = val; if(i.dataset.col) sObj[i.dataset.col] = val; sObj.total += val; } }); 
+            }
+            u[`scores/${tid}/${sid}`]=sObj;
+        }); 
+        await update(ref(db),u); alert('已儲存'); 
+    };
+
+    window.updateAnalYearDropdown = () => updateYearSelectors(); 
+    window.updateAnalGroupDropdown = async () => { 
+        const y = document.getElementById('analGroupYear').value;
+        try {
+            const snap = await get(ref(db, `enrollments/${y}`)); 
+            const data = snap.val() || {}; const groups = new Set(); 
+            Object.values(data).forEach(d => { if(d.mathGroup) groups.add(d.mathGroup); }); 
+            document.getElementById('analGroupSelect').innerHTML = Array.from(groups).sort().map(g => `<option value="${g}">${g}</option>`).join(''); 
+        } catch (e) {
+            console.warn("Group fetch denied", e);
+            // Safe fallback or empty
+            document.getElementById('analGroupSelect').innerHTML = '<option value="">(權限不足)</option>';
+        }
+    };
+    let groupChart = null;
+    
+    window.performGroupAnalysis = async () => {
+        const year = document.getElementById('analGroupYear').value; const group = document.getElementById('analGroupSelect').value; const includeAll = document.getElementById('analIncludeAll').checked; 
+        if (!group) return alert("請選擇組別"); showLoading(true);
+        const targetTests = Object.entries(assessmentsMap).filter(([tid, t]) => {
+             const tGroups = Array.isArray(t.targetGroups) ? t.targetGroups : [t.targetGroup];
+             return t.year === year && tGroups.includes(group);
+        }).map(([tid, t]) => ({ id: tid, ...t }));
+        if (targetTests.length === 0) { showLoading(false); return alert("無資料"); }
+        const tableBody = document.getElementById('groupAnalTableBody'); tableBody.innerHTML = ''; 
+        
+        try {
+            const enSnap = await get(ref(db, `enrollments/${year}`)); const enrollments = enSnap.val() || {};
+            for (const test of targetTests) {
+                const scoreSnap = await get(ref(db, `scores/${test.id}`)); const scoresObj = scoreSnap.val() || {}; 
+                const maxScore = test.questions.reduce((a,b) => a + b.maxScore, 0);
+                const validScores = []; const validScoreData = []; 
+                Object.entries(scoresObj).forEach(([sid, s]) => {
+                    const studentGroup = enrollments[sid] ? enrollments[sid].mathGroup : null;
+                    if (!includeAll && studentGroup !== group) return;
+                    if (!s.isAbsent && s.total !== undefined) { validScores.push({ sid, total: s.total }); validScoreData.push({ sid, scores: s }); }
+                });
+                const scoresArr = validScores.map(s => s.total); const countPresent = scoresArr.length;
+                const countTotal = Object.keys(scoresObj).filter(sid => { const studentGroup = enrollments[sid] ? enrollments[sid].mathGroup : null; return includeAll || studentGroup === group; }).length;
+                
+                // Get extended status
+                let isExtended = false;
+                if (groupsMetaMap[year] && groupsMetaMap[year][group]) isExtended = groupsMetaMap[year][group].isExtended;
+                const currentCutoffs = isExtended ? DSE_CUTOFFS_EXT : DSE_CUTOFFS_CORE;
+
+                const dseDist = {}; currentCutoffs.forEach(c => dseDist[c.l] = []);
+                let mean=0, median=0, max=0, min=0, sd=0, passRate=0, meanPct=0;
+                
+                if (countPresent > 0 && maxScore > 0) {
+                    const sum = scoresArr.reduce((a, b) => a + b, 0); mean = parseFloat((sum / countPresent).toFixed(1)); meanPct = parseFloat(((mean / maxScore) * 100).toFixed(1));
+                    scoresArr.sort((a, b) => a - b); const mid = Math.floor(countPresent / 2); median = countPresent % 2 !== 0 ? scoresArr[mid] : (scoresArr[mid - 1] + scoresArr[mid]) / 2; max = scoresArr[countPresent - 1]; min = scoresArr[0];
+                    const sqDiffs = scoresArr.map(v => Math.pow(v - mean, 2)); sd = parseFloat(Math.sqrt(sqDiffs.reduce((a, b) => a + b, 0) / countPresent).toFixed(1)); 
+                    passRate = parseFloat(((scoresArr.filter(s => checkPass((s/maxScore)*100, isExtended)).length / countPresent) * 100).toFixed(1));
+                    validScores.forEach(item => {
+                        const pct = (item.total / maxScore) * 100; const dse = getDSELevel(pct, isExtended);
+                        const name = studentsMap[item.sid] ? studentsMap[item.sid].name : item.sid;
+                        if(dseDist[dse.level]) dseDist[dse.level].push({sid: item.sid, name});
+                    });
+                }
+                
+                const collapseId = `dse_dist_${test.id}`;
+                let distHtml = '<div class="row g-2">';
+                currentCutoffs.forEach(cutoff => {
+                    const lvl = cutoff.l; const studentsData = dseDist[lvl]; const count = studentsData.length;
+                    if(count > 0) {
+                        const percentage = countPresent > 0 ? ((count / countPresent) * 100).toFixed(1) : 0; const badgeClass = cutoff.c;
+                        const studentLinks = studentsData.map(s => `<a href="#" onclick="goToStudentAnalysis('${s.sid}'); return false;" class="text-secondary text-decoration-underline-hover student-link">${s.name}</a>`).join(', ');
+                        distHtml += `<div class="col-md-12 mb-2"><div class="border rounded p-2 d-flex align-items-center"><span class="badge ${badgeClass} me-2" style="min-width:80px">${lvl}</span><span class="fw-bold me-2" style="min-width:100px">${count}人 (${percentage}%)</span><div class="small text-muted flex-grow-1 text-wrap">${studentLinks}</div></div></div>`;
+                    }
+                });
+                distHtml += '</div>';
+
+                let topicHtml = '';
+                const topicStats = {}; const diffStats = {};
+                if (countPresent > 0) {
+                    test.questions.forEach(q => {
+                        if(!topicStats[q.topic]) topicStats[q.topic] = {got:0, max:0};
+                        const dKey = q.difficulty || 'Unknown';
+                        if(!diffStats[dKey]) diffStats[dKey] = {got:0, max:0};
+                        validScoreData.forEach(studentData => {
+                            const s = studentData.scores; const score = s[q.id] || 0;
+                            topicStats[q.topic].got += score; topicStats[q.topic].max += q.maxScore;
+                            diffStats[dKey].got += score; diffStats[dKey].max += q.maxScore;
+                        });
+                    });
+                }
+                const generateProgressBar = (label, got, max) => {
+                    const pct = max > 0 ? ((got/max)*100).toFixed(1) : 0;
+                    return `<div class="mb-2"><div class="d-flex justify-content-between small mb-1"><span>${label}</span><span>${pct}%</span></div><div class="progress stats-progress"><div class="progress-bar bg-info" role="progressbar" style="width: ${pct}%"></div></div></div>`;
+                };
+                Object.entries(topicStats).forEach(([t, d]) => topicHtml += generateProgressBar(t, d.got, d.max));
+                if (!topicHtml) topicHtml = '<small class="text-muted">無數據</small>';
+                let diffHtml = ''; Object.keys(diffStats).sort().forEach(d => diffHtml += generateProgressBar(d, diffStats[d].got, diffStats[d].max));
+                if (!diffHtml) diffHtml = '<small class="text-muted">無數據</small>';
+
+                tableBody.innerHTML += `<tr data-bs-toggle="collapse" data-bs-target="#${collapseId}" class="accordion-toggle" style="cursor:pointer"><td>${test.name} <i class="fas fa-caret-down ms-1"></i></td><td>${countPresent} / ${countTotal}</td><td>${maxScore}</td><td class="fw-bold">${mean} (${meanPct}%)</td><td>${median}</td><td>${max}/${min}</td><td>${sd}</td><td>${passRate}%</td><td><button class="btn btn-sm btn-outline-info">查看分佈</button></td></tr><tr><td colspan="12" class="hiddenRow"><div class="accordian-body collapse" id="${collapseId}"><div class="dse-distribution-container"><div class="row"><div class="col-md-5 border-end"><h6 class="text-primary border-bottom pb-2">DSE 等級分佈 (${isExtended ? '延伸' : '核心'})</h6>${distHtml}</div><div class="col-md-3 border-end"><h6 class="text-success border-bottom pb-2">課題表現 (得分率)</h6>${topicHtml}</div><div class="col-md-4"><h6 class="text-warning border-bottom pb-2">難度表現 (得分率)</h6>${diffHtml}</div></div></div></div></td></tr>`;
+            }
+            document.getElementById('groupAnalResult').classList.remove('d-none'); 
+        } catch (e) { console.error(e); showMsg("錯誤", "分析過程發生錯誤"); } finally { showLoading(false); }
+    };
+
+    // Shared Student Analysis Logic (UPDATED: Handle Absence)
+    async function generateStudentReport(sid, containers, targetYear = null) {
+        if (!sid || !studentsMap[sid]) return alert("找不到學生"); showLoading(true);
+        const studentScores = [], topicStats = {}, typeStats = { 'MC': {got:0, max:0}, 'Long': {got:0, max:0} };
+        const mcDiffStats = { 'A': {got:0, max:0}, 'B': {got:0, max:0} }; const longDiffStats = { 'A1': {got:0, max:0}, 'A2': {got:0, max:0}, 'B': {got:0, max:0} };
+        const assessIds = Object.keys(assessmentsMap);
+        
+        let validTestCount = 0; 
+        const renderChart = (id, config) => {
+            const el = document.getElementById(id);
+            if (!el) return; 
+            const c = Chart.getChart(id);
+            if(c) c.destroy();
+            new Chart(el, config);
+        }
+        
+        for (const tid of assessIds) {
+            const t = assessmentsMap[tid];
+            if (targetYear && t.year !== targetYear) continue;
+
+            try {
+                let isExtended = false;
+                if (groupsMetaMap && groupsMetaMap[t.year]) {
+                    // Try fetch specific enrollment if student view
+                    // NOTE: This might fail if student view doesn't have permission to read all enrollments
+                    // Optimistic approach: if already loaded in enrollmentsMap (teacher view), use it.
+                    // Otherwise try fetching specific node.
+                    let g = null;
+                    const enSnap = await get(ref(db, `enrollments/${t.year}/${sid}`));
+                    if (enSnap.exists()) g = enSnap.val().mathGroup;
+                    
+                    if (g && groupsMetaMap[t.year][g]) isExtended = groupsMetaMap[t.year][g].isExtended;
+                }
+
+                const scoreSnap = await get(ref(db, `scores/${tid}/${sid}`)); const myScore = scoreSnap.val();
+                if (myScore) {
+                    const maxTotal = t.questions.reduce((a,b)=>a+b.maxScore, 0); 
+                    
+                    if (myScore.isAbsent) {
+                         studentScores.push({ name: t.name, score: 'ABS', max: maxTotal, pct: '-', pass: false, dse: {level: 'ABS', class: 'badge-dse-ABS'}, isAbsent: true });
+                         continue; 
+                    }
+
+                    const pct = maxTotal > 0 ? ((myScore.total / maxTotal) * 100).toFixed(1) : 0;
+                    const dse = getDSELevel(parseFloat(pct), isExtended);
+                    
+                    studentScores.push({ name: t.name, score: myScore.total, max: maxTotal, pct: pct, pass: checkPass(parseFloat(pct), isExtended), dse: dse, isAbsent: false });
+                    validTestCount++;
+                    
+                    t.questions.forEach(q => {
+                        const earned = myScore[q.id] || 0;
+                        if (!topicStats[q.topic]) topicStats[q.topic] = { got: 0, max: 0 }; topicStats[q.topic].got += earned; topicStats[q.topic].max += q.maxScore;
+                        const tKey = q.type === 'MC' ? 'MC' : 'Long'; if(typeStats[tKey]) { typeStats[tKey].got += earned; typeStats[tKey].max += q.maxScore; }
+                        const dKey = q.difficulty;
+                        if (q.type === 'MC') { if (!mcDiffStats[dKey]) mcDiffStats[dKey] = {got:0, max:0}; mcDiffStats[dKey].got += earned; mcDiffStats[dKey].max += q.maxScore; } else { if (!longDiffStats[dKey]) longDiffStats[dKey] = {got:0, max:0}; longDiffStats[dKey].got += earned; longDiffStats[dKey].max += q.maxScore; }
+                    });
+                }
+            } catch (err) {}
+        }
+        
+        document.getElementById(containers.result).classList.remove('d-none');
+        document.getElementById(containers.name).innerText = `${studentsMap[sid].name} (${sid})`;
+        document.getElementById(containers.info).innerHTML = `已參加 ${validTestCount} 次測驗 (缺席 ${studentScores.length - validTestCount} 次)`;
+
+        let strongTopics=[], weakTopics=[]; Object.entries(topicStats).forEach(([t, d]) => { if(d.max>0){ let p=(d.got/d.max)*100; if(p>=75) strongTopics.push(`<span class="badge bg-success badge-topic">${t} (${p.toFixed(0)}%)</span>`); if(p<50) weakTopics.push(`<span class="badge bg-danger badge-topic">${t} (${p.toFixed(0)}%)</span>`); } });
+        let typeMsg = ""; let mcPct = typeStats.MC.max ? (typeStats.MC.got/typeStats.MC.max)*100 : 0; let longPct = typeStats.Long.max ? (typeStats.Long.got/typeStats.Long.max)*100 : 0;
+        if(typeStats.MC.max>0 && typeStats.Long.max>0) { if(mcPct>longPct+15) typeMsg="MC 表現優於長題目"; else if(longPct>mcPct+15) typeMsg="長題目表現優於 MC"; else typeMsg="題型表現平均"; } else typeMsg="數據不足";
+        let totalAMax = (mcDiffStats.A?.max||0) + (longDiffStats.A1?.max||0) + (longDiffStats.A2?.max||0); let totalAGot = (mcDiffStats.A?.got||0) + (longDiffStats.A1?.got||0) + (longDiffStats.A2?.got||0); let totalAPct = totalAMax>0 ? (totalAGot/totalAMax)*100 : 0;
+        let totalBMax = (mcDiffStats.B?.max||0) + (longDiffStats.B?.max||0); let totalBGot = (mcDiffStats.B?.got||0) + (longDiffStats.B?.got||0); let totalBPct = totalBMax>0 ? (totalBGot/totalBMax)*100 : 0;
+        let diffMsg = (totalAMax>0&&totalBMax>0) ? (totalAPct>totalBPct+20?"基礎題目良好，進階需加強":totalBPct>50?"具備進階能力":"表現一致") : "數據不足";
+        
+        document.getElementById(containers.report).innerHTML = `<ul class="mb-0 list-unstyled"><li class="mb-2"><strong><i class="fas fa-star text-warning"></i> 課題表現：</strong><br>${strongTopics.length?'優異：'+strongTopics.join(' '):'無顯著優異'}<br>${weakTopics.length?'需加強：'+weakTopics.join(' '):'無顯著落後'}</li><li class="mb-2"><strong><i class="fas fa-check-circle text-success"></i> 題型：</strong> ${typeMsg}</li><li><strong><i class="fas fa-chart-bar text-info"></i> 難度：</strong> ${diffMsg}</li></ul>`;
+
+        document.getElementById(containers.scoreTable).innerHTML = studentScores.map(s=>{
+            if (s.isAbsent) { return `<tr class="table-secondary"><td>${s.name}</td><td>缺席</td><td>-</td><td><span class="badge badge-dse-ABS">ABS</span></td><td>-</td></tr>`; }
+            return `<tr><td>${s.name}</td><td>${s.score}/${s.max}</td><td>${s.pct}%</td><td><span class="badge ${s.dse.class}">${s.dse.level}</span></td><td><span class="badge bg-${s.pass?'success':'danger'}">${s.pass?'合格':'不合格'}</span></td></tr>`;
+        }).join('');
+        
+        document.getElementById(containers.topicTable).innerHTML = Object.entries(topicStats).map(([t,d])=>d.max>0?`<tr><td>${t}</td><td>${d.got}/${d.max}</td><td>${((d.got/d.max)*100).toFixed(1)}%</td></tr>`:'').join('');
+
+        renderChart(containers.typeBar, { type: 'bar', data: { labels: ['MC題', '長題目'], datasets: [{ label: '得分率 (%)', data: [mcPct.toFixed(1), longPct.toFixed(1)], backgroundColor: ['#ffcd56', '#4bc0c0'] }] }, options: { scales: { y: { min: 0, max: 100 } }, maintainAspectRatio: false } });
+        const mcLabels = Object.keys(mcDiffStats).sort();
+        renderChart(containers.mcDiffChart, { type: 'bar', data: { labels: mcLabels, datasets: [{ label: '得分率 (%)', data: mcLabels.map(k => mcDiffStats[k].max===0 ? 0 : ((mcDiffStats[k].got/mcDiffStats[k].max)*100).toFixed(1)), backgroundColor: '#a855f7' }] }, options: { scales: { y: { min: 0, max: 100 } }, maintainAspectRatio: false } });
+        const longLabels = Object.keys(longDiffStats).sort();
+        renderChart(containers.longDiffChart, { type: 'bar', data: { labels: longLabels, datasets: [{ label: '得分率 (%)', data: longLabels.map(k => longDiffStats[k].max===0 ? 0 : ((longDiffStats[k].got/longDiffStats[k].max)*100).toFixed(1)), backgroundColor: '#fd7e14' }] }, options: { scales: { y: { min: 0, max: 100 } }, maintainAspectRatio: false } });
+
+        showLoading(false);
+    }
+
+    window.goToStudentAnalysis = (sid) => { const tabEl = document.querySelector('button[data-bs-target="#anal-student-tab"]'); const tab = new bootstrap.Tab(tabEl); tab.show(); document.getElementById('analStudentId').value = sid; performStudentAnalysis(); };
+    window.performStudentAnalysis = () => { const year = document.getElementById('analStudentYear').value; generateStudentReport(document.getElementById('analStudentId').value.trim(), { result: 'studentAnalResult', name: 'analStudentName', info: 'analStudentInfo', report: 'aiDiagnosticReport', scoreTable: 'studentScoreTableBody', topicTable: 'studentTopicTable', typeBar: 'studentTypeBar', mcDiffChart: 'studentMCDiffChart', longDiffChart: 'studentLongDiffChart' }, year); };
+    
+    // NEW: My Student Group Filter Logic
+    document.getElementById('myStudentGroupFilter').addEventListener('change', () => {
+        const sid = currentUser.email.split('@')[0];
+        const year = document.getElementById('myStudentYear').value;
+        const groupFilter = document.getElementById('myStudentGroupFilter').value;
+        generateStudentReport(sid, { result: 'studentApp', name: 'myStudentName', info: 'myStudentInfo', report: 'myAiReport', scoreTable: 'myScoreTableBody', topicTable: 'myTopicTable', typeBar: 'myTypeBar', mcDiffChart: 'myMCDiffChart', longDiffChart: 'myLongDiffChart' }, year);
+    });
+    
+    // Student Year Filter
+    document.getElementById('myStudentYear').addEventListener('change', () => {
+        const sid = currentUser.email.split('@')[0];
+        const year = document.getElementById('myStudentYear').value;
+        generateStudentReport(sid, { result: 'studentApp', name: 'myStudentName', info: 'myStudentInfo', report: 'myAiReport', scoreTable: 'myScoreTableBody', topicTable: 'myTopicTable', typeBar: 'myTypeBar', mcDiffChart: 'myMCDiffChart', longDiffChart: 'myLongDiffChart' }, year);
+    });
+
+    async function initStudentView(user) { currentUser = user; const sid = user.email.split('@')[0]; document.getElementById('studentApp').classList.remove('d-none'); try { 
+        let grpSnap;
+        try { grpSnap = await get(ref(db, 'groups')); } catch(e) { console.warn("Groups metadata read denied", e); }
+        groupsMetaMap = grpSnap ? (grpSnap.val() || {}) : {};
+
+        const sysSnap = await get(ref(db, 'system')); if(sysSnap.exists()) { const sysVal = sysSnap.val(); currentSystemYear = sysVal.currentYear; allYears = sysVal.years || []; updateYearSelectors(); } const stuSnap = await get(ref(db, `students/${sid}`)); const sName = stuSnap.val() ? stuSnap.val().name : sid; studentsMap[sid] = { name: sName }; const assessSnap = await get(ref(db, 'assessments')); assessmentsMap = assessSnap.val() || {}; generateStudentReport(sid, { result: 'studentApp', name: 'myStudentName', info: 'myStudentInfo', report: 'myAiReport', scoreTable: 'myScoreTableBody', topicTable: 'myTopicTable', typeBar: 'myTypeBar', mcDiffChart: 'myMCDiffChart', longDiffChart: 'myLongDiffChart' }, currentSystemYear); } catch (error) { console.error(error); showMsg("錯誤", "資料載入失敗"); } }
+
+</script>
+</body>
+</html>
